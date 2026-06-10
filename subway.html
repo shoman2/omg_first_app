@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🍊 감귤 지하철 — 서울 실시간 열차위치</title>
+  <style>
+    :root {
+      --orange:       #FF8C42;
+      --orange-dark:  #E05A00;
+      --orange-light: #FFCA7A;
+      --orange-pale:  #FFF3E0;
+      --green:        #2D6A4F;
+      --green-light:  #52B788;
+      --stone:        #37474F;
+      --stone-light:  #607D8B;
+      --sky:          #03A9F4;
+      --cream:        #FFFBF0;
+      --dark:         #1B1F2E;
+      --radius:       18px;
+    }
+
+    /* ── Line palette ─────────────────────────────── */
+    .lc-1001{--lc:#0052A4} .lc-1002{--lc:#00A84D} .lc-1003{--lc:#EF7C1C}
+    .lc-1004{--lc:#00A5DE} .lc-1005{--lc:#996CAC} .lc-1006{--lc:#CD7C2F}
+    .lc-1007{--lc:#747F00} .lc-1008{--lc:#E6186C} .lc-1009{--lc:#BB8336}
+    .lc-1063{--lc:#77C4A3} .lc-1065{--lc:#0090D2} .lc-1067{--lc:#0C8E72}
+    .lc-1075{--lc:#FABE00} .lc-1077{--lc:#D31145} .lc-1092{--lc:#EF4123}
+    .lc-1032{--lc:#9C6B26}
+
+    *{margin:0;padding:0;box-sizing:border-box}
+
+    body {
+      font-family: 'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;
+      background: #F5EDE0;
+      min-height: 100vh;
+      color: var(--dark);
+    }
+
+    /* ── Stone wall border ──────────────────────────── */
+    .wall {
+      height: 14px;
+      background: repeating-linear-gradient(
+        90deg,
+        #4E342E 0 22px, #6D4C41 22px 44px,
+        #5D4037 44px 60px, #795548 60px 80px
+      );
+      position: relative;
+    }
+    .wall::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(
+        90deg,
+        transparent 0 10px,
+        rgba(0,0,0,.15) 10px 11px
+      );
+    }
+
+    /* ── Header ─────────────────────────────────────── */
+    header {
+      background: linear-gradient(135deg, #FF8C42 0%, #E05A00 55%, #C8400A 100%);
+      padding: 28px 20px 22px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 6px 24px rgba(200,64,10,.35);
+    }
+    header .deco-row {
+      font-size: 15px;
+      letter-spacing: 3px;
+      opacity: .35;
+      margin-bottom: 6px;
+    }
+    header .logo {
+      font-size: clamp(1.6rem, 5vw, 2.4rem);
+      font-weight: 900;
+      color: #fff;
+      letter-spacing: -1px;
+      text-shadow: 0 2px 12px rgba(0,0,0,.25);
+    }
+    header .sub {
+      font-size: .85rem;
+      color: rgba(255,255,255,.8);
+      margin-top: 4px;
+    }
+    header .jeju-note {
+      display: inline-block;
+      margin-top: 8px;
+      background: rgba(255,255,255,.18);
+      border: 1px solid rgba(255,255,255,.35);
+      border-radius: 20px;
+      padding: 3px 14px;
+      font-size: .75rem;
+      color: rgba(255,255,255,.9);
+    }
+    /* Background circles */
+    header::before {
+      content: '🍊';
+      position: absolute;
+      font-size: 120px;
+      top: -20px; right: -20px;
+      opacity: .12;
+      transform: rotate(-15deg);
+    }
+    header::after {
+      content: '🍊';
+      position: absolute;
+      font-size: 80px;
+      bottom: -10px; left: 10px;
+      opacity: .1;
+      transform: rotate(10deg);
+    }
+
+    /* ── Layout ─────────────────────────────────────── */
+    .page { max-width: 960px; margin: 0 auto; padding: 20px 16px 40px; }
+
+    /* ── Card base ──────────────────────────────────── */
+    .card {
+      background: #fff;
+      border-radius: var(--radius);
+      box-shadow: 0 3px 16px rgba(0,0,0,.07);
+    }
+
+    /* ── API key panel ──────────────────────────────── */
+    .api-panel {
+      padding: 18px 20px;
+      border: 2px solid var(--orange-light);
+      margin-bottom: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+    .api-panel label {
+      display: block;
+      font-size: .78rem;
+      font-weight: 700;
+      color: var(--orange-dark);
+      margin-bottom: 5px;
+    }
+    .api-panel .field { flex: 1; min-width: 200px; }
+    .api-input {
+      width: 100%;
+      padding: 10px 14px;
+      border: 2px solid var(--orange-light);
+      border-radius: 12px;
+      font-size: .9rem;
+      outline: none;
+      background: var(--orange-pale);
+      transition: border-color .2s;
+    }
+    .api-input:focus { border-color: var(--orange); }
+    .btn-apply {
+      padding: 10px 22px;
+      background: linear-gradient(135deg, var(--orange), var(--orange-dark));
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: .9rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: transform .15s, box-shadow .15s;
+      box-shadow: 0 3px 10px rgba(224,90,0,.35);
+    }
+    .btn-apply:hover { transform: translateY(-1px); box-shadow: 0 5px 14px rgba(224,90,0,.45); }
+
+    /* ── Line tabs ──────────────────────────────────── */
+    .lines { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
+    .line-tab {
+      padding: 7px 14px;
+      border: 2px solid #ddd;
+      border-radius: 20px;
+      background: #fff;
+      font-size: .82rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: #666;
+      transition: all .2s;
+    }
+    .line-tab:hover { transform: translateY(-2px); box-shadow: 0 4px 10px rgba(0,0,0,.1); }
+    .line-tab.active {
+      color: #fff;
+      border-color: transparent;
+      box-shadow: 0 4px 12px rgba(0,0,0,.2);
+      transform: translateY(-2px);
+    }
+    /* Active colors by line */
+    .line-tab[data-id="1001"].active{background:#0052A4;border-color:#0052A4}
+    .line-tab[data-id="1002"].active{background:#00A84D;border-color:#00A84D}
+    .line-tab[data-id="1003"].active{background:#EF7C1C;border-color:#EF7C1C}
+    .line-tab[data-id="1004"].active{background:#00A5DE;border-color:#00A5DE}
+    .line-tab[data-id="1005"].active{background:#996CAC;border-color:#996CAC}
+    .line-tab[data-id="1006"].active{background:#CD7C2F;border-color:#CD7C2F}
+    .line-tab[data-id="1007"].active{background:#747F00;border-color:#747F00}
+    .line-tab[data-id="1008"].active{background:#E6186C;border-color:#E6186C}
+    .line-tab[data-id="1009"].active{background:#BB8336;border-color:#BB8336}
+    .line-tab[data-id="1063"].active{background:#77C4A3;border-color:#77C4A3}
+    .line-tab[data-id="1065"].active{background:#0090D2;border-color:#0090D2}
+    .line-tab[data-id="1067"].active{background:#0C8E72;border-color:#0C8E72}
+    .line-tab[data-id="1075"].active{background:#FABE00;border-color:#FABE00;color:#333}
+    .line-tab[data-id="1077"].active{background:#D31145;border-color:#D31145}
+    .line-tab[data-id="1092"].active{background:#EF4123;border-color:#EF4123}
+    .line-tab[data-id="1032"].active{background:#9C6B26;border-color:#9C6B26}
+
+    /* ── Status row ─────────────────────────────────── */
+    .status-row {
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 10px;
+      padding: 12px 18px;
+      margin-bottom: 14px;
+      border: 2px solid #F5E6D0;
+    }
+    .status-text { font-size: .82rem; color: #999; }
+    .status-text strong { color: var(--dark); }
+
+    /* Juice-meter countdown */
+    .juice-wrap { flex: 1; min-width: 120px; max-width: 220px; }
+    .juice-label { font-size: .7rem; color: #bbb; margin-bottom: 3px; text-align: right; }
+    .juice-bar-bg {
+      height: 8px; border-radius: 4px;
+      background: #F0E6D6; overflow: hidden;
+    }
+    .juice-bar {
+      height: 100%; border-radius: 4px;
+      background: linear-gradient(90deg, var(--orange), var(--orange-light));
+      transition: width 1s linear;
+    }
+
+    .btn-refresh {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 16px;
+      background: var(--orange-pale);
+      border: 2px solid var(--orange-light);
+      border-radius: 12px;
+      font-size: .82rem; font-weight: 700;
+      color: var(--orange-dark);
+      cursor: pointer;
+      transition: background .2s;
+      white-space: nowrap;
+    }
+    .btn-refresh:hover { background: var(--orange-light); }
+    .btn-refresh .ricon { display: inline-block; }
+    .btn-refresh.loading .ricon { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Legend ─────────────────────────────────────── */
+    .legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+    .leg {
+      background: #fff; border-radius: 8px;
+      padding: 4px 10px;
+      font-size: .72rem; color: #777;
+      box-shadow: 0 1px 4px rgba(0,0,0,.06);
+    }
+
+    /* ── Section header ─────────────────────────────── */
+    .section-hd {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 14px;
+    }
+    .section-hd h2 { font-size: 1.05rem; font-weight: 800; }
+    .count-badge {
+      background: var(--orange);
+      color: #fff; border-radius: 20px;
+      padding: 2px 11px;
+      font-size: .78rem; font-weight: 700;
+    }
+
+    /* ── Train grid ─────────────────────────────────── */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 14px;
+    }
+
+    /* ── Train card ─────────────────────────────────── */
+    .train-card {
+      border-radius: var(--radius);
+      background: #fff;
+      box-shadow: 0 3px 14px rgba(0,0,0,.07);
+      overflow: hidden;
+      position: relative;
+      transition: transform .2s, box-shadow .2s;
+      border: 1px solid rgba(0,0,0,.04);
+    }
+    .train-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 28px rgba(0,0,0,.13);
+    }
+    /* Top color band */
+    .band {
+      height: 5px;
+      background: var(--lc, var(--orange));
+    }
+    .card-body { padding: 14px 16px 12px; }
+
+    /* Header row */
+    .card-hdr {
+      display: flex; justify-content: space-between; align-items: flex-start;
+      margin-bottom: 10px;
+    }
+    .train-no { font-size: .7rem; color: #bbb; font-weight: 600; letter-spacing: 1px; }
+    .badges { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+    .badge {
+      padding: 2px 7px; border-radius: 8px;
+      font-size: .65rem; font-weight: 700;
+    }
+    .b-express { background:#FFF3CD; color:#856404; }
+    .b-special  { background:#E8EAF6; color:#3949AB; }
+    .b-last     { background:#FFDDDD; color:#D32F2F; }
+
+    /* Tangerine icon */
+    .tgr-wrap { text-align: center; margin: 2px 0 6px; }
+    .tgr {
+      font-size: 3em;
+      display: inline-block;
+      filter: drop-shadow(0 4px 8px rgba(255,140,66,.35));
+    }
+    @keyframes arrive { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
+    @keyframes pulse  { 0%,100%{transform:scale(1)}  50%{transform:scale(1.08)}  }
+    .tgr.s0 { animation: arrive 1s ease-in-out infinite; }  /* 진입 */
+    .tgr.s1 { animation: pulse  .8s ease-in-out infinite; } /* 도착 */
+    .tgr.s2 { opacity: .65; }                               /* 출발 */
+    .tgr.s3 { opacity: .45; }                               /* 전역출발 */
+
+    /* Status pill */
+    .status-pill {
+      display: block;
+      text-align: center;
+      padding: 4px 0;
+      border-radius: 10px;
+      font-size: .78rem; font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .sp-0 { background:#E8F5E9; color:#2E7D32; }
+    .sp-1 { background:#FFF3E0; color:#E65100; }
+    .sp-2 { background:#E3F2FD; color:#1565C0; }
+    .sp-3 { background:#F3E5F5; color:#6A1B9A; }
+
+    /* Station section */
+    .stn-block {
+      border-top: 1px dashed #FFE0B2;
+      padding-top: 10px;
+    }
+    .stn-name {
+      font-size: 1.2rem; font-weight: 900;
+      text-align: center;
+      letter-spacing: -.5px;
+    }
+    .dir-row {
+      display: flex; align-items: center; justify-content: center;
+      gap: 6px; margin-top: 5px;
+    }
+    .dir-pill {
+      padding: 2px 10px; border-radius: 8px;
+      font-size: .72rem; font-weight: 700;
+    }
+    .dir-up   { background:#E8F5E9; color:#2E7D32; }
+    .dir-down { background:#FFF3E0; color:#E65100; }
+    .dest {
+      text-align: center;
+      font-size: .75rem; color: #999;
+      margin-top: 3px;
+    }
+    .dest strong { color: var(--orange-dark); }
+    .recv-time {
+      text-align: right;
+      font-size: .65rem; color: #d0d0d0;
+      margin-top: 8px;
+    }
+
+    /* ── States ─────────────────────────────────────── */
+    .state-box {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 56px 20px;
+      color: #aaa;
+    }
+    .state-box .icon { font-size: 3.5em; margin-bottom: 10px; }
+    .state-box p { font-size: .9rem; }
+
+    .error-box {
+      background: #FFF8E1;
+      border: 2px solid #FFCA28;
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      text-align: center;
+      color: #795548;
+      grid-column: 1/-1;
+    }
+    .error-box .icon { font-size: 2.5em; margin-bottom: 8px; }
+    .error-box code {
+      display: block;
+      margin-top: 8px;
+      font-size: .78rem;
+      color: #9E9E9E;
+      background: #F5F5F5;
+      border-radius: 8px;
+      padding: 8px 12px;
+      text-align: left;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .error-box .tip {
+      margin-top: 10px;
+      font-size: .78rem;
+      color: #999;
+      line-height: 1.6;
+    }
+
+    /* ── Hallasan watermark ─────────────────────────── */
+    .hallasan {
+      position: fixed; bottom: 0; right: 0;
+      font-size: 10rem; opacity: .04;
+      pointer-events: none; line-height: 1;
+      user-select: none;
+    }
+
+    /* ── Footer wall ────────────────────────────────── */
+    .foot-wall { margin-top: 40px; }
+
+    @media(max-width:600px) {
+      .grid { grid-template-columns: 1fr 1fr; }
+      .tgr { font-size: 2.2em; }
+      .stn-name { font-size: 1rem; }
+    }
+    @media(max-width:380px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wall"></div>
+
+<header>
+  <div class="deco-row">🍊 🌿 🍊 🌿 🍊 🌿 🍊 🌿 🍊</div>
+  <div class="logo">🍊 감귤 지하철</div>
+  <div class="sub">서울 지하철 실시간 열차위치 정보</div>
+  <div class="jeju-note">제주도엔 지하철이 없지만… 귤로 대신합니다 🌋</div>
+</header>
+
+<div class="page">
+
+  <!-- API Key -->
+  <div class="card api-panel">
+    <div class="field">
+      <label>🔑 서울 열린데이터광장 인증키</label>
+      <input id="apiKey" type="password" class="api-input" placeholder="발급된 인증키를 입력하세요" />
+    </div>
+    <button class="btn-apply" onclick="applyKey()">🍊 적용하기</button>
+  </div>
+
+  <!-- Line tabs -->
+  <div class="lines" id="lines"></div>
+
+  <!-- Status row -->
+  <div class="card status-row">
+    <div class="status-text" id="statusTxt">인증키를 입력하고 조회를 시작하세요</div>
+    <div class="juice-wrap">
+      <div class="juice-label" id="juiceLabel">자동 갱신 대기</div>
+      <div class="juice-bar-bg"><div class="juice-bar" id="juiceBar" style="width:100%"></div></div>
+    </div>
+    <button class="btn-refresh" id="rfBtn" onclick="load()">
+      <span class="ricon">🍊</span> 새로고침
+    </button>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="leg">🟢 진입 중</div>
+    <div class="leg">🟠 도착</div>
+    <div class="leg">🔵 출발</div>
+    <div class="leg">🟣 전역 출발</div>
+    <div class="leg">⬆️ 상행/내선</div>
+    <div class="leg">⬇️ 하행/외선</div>
+    <div class="leg">⚡ 급행</div>
+    <div class="leg">🌙 막차</div>
+  </div>
+
+  <!-- Section header -->
+  <div class="section-hd">
+    <h2 id="secTitle">실시간 열차위치</h2>
+    <span class="count-badge" id="cntBadge">0</span>
+  </div>
+
+  <!-- Grid -->
+  <div class="grid" id="grid">
+    <div class="state-box">
+      <div class="icon">🍊</div>
+      <p>인증키를 입력하고 조회해보세요!</p>
+    </div>
+  </div>
+
+</div><!-- /page -->
+
+<div class="hallasan">🏔️</div>
+<div class="wall foot-wall"></div>
+
+<script>
+const LINES = [
+  {id:'1001',name:'1호선'},  {id:'1002',name:'2호선'},
+  {id:'1003',name:'3호선'},  {id:'1004',name:'4호선'},
+  {id:'1005',name:'5호선'},  {id:'1006',name:'6호선'},
+  {id:'1007',name:'7호선'},  {id:'1008',name:'8호선'},
+  {id:'1009',name:'9호선'},  {id:'1063',name:'경의중앙선'},
+  {id:'1065',name:'공항철도'},{id:'1067',name:'경춘선'},
+  {id:'1075',name:'수인분당선'},{id:'1077',name:'신분당선'},
+  {id:'1092',name:'우이신설선'},{id:'1032',name:'GTX-A'},
+];
+
+const STATUS_TXT  = {0:'🟢 진입 중',1:'🟠 도착',2:'🔵 출발',3:'🟣 전역 출발'};
+const STATUS_CLS  = ['sp-0','sp-1','sp-2','sp-3'];
+const TGR_CLS     = ['s0','s1','s2','s3'];
+
+let apiKey = '';
+let curLine = LINES[0];
+let countdown = 30;
+let ticker = null;
+const INTERVAL = 30;
+
+/* ── Build line tabs ─────────────────────────────── */
+const linesEl = document.getElementById('lines');
+LINES.forEach(l => {
+  const b = document.createElement('button');
+  b.className = 'line-tab' + (l.id === curLine.id ? ' active' : '');
+  b.dataset.id = l.id;
+  b.textContent = l.name;
+  b.onclick = () => switchLine(l, b);
+  linesEl.appendChild(b);
+});
+
+function switchLine(l, btn) {
+  curLine = l;
+  document.querySelectorAll('.line-tab').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('secTitle').textContent = l.name + ' 실시간 열차위치';
+  if (apiKey) load();
+}
+
+function applyKey() {
+  const v = document.getElementById('apiKey').value.trim();
+  if (!v) { alert('🍊 인증키를 입력해주세요!'); return; }
+  apiKey = v;
+  localStorage.setItem('gjKey', v);
+  load();
+}
+
+/* ── Fetch ───────────────────────────────────────── */
+async function load() {
+  if (!apiKey) return;
+  const btn = document.getElementById('rfBtn');
+  btn.classList.add('loading');
+  btn.querySelector('.ricon').textContent = '🔄';
+  document.getElementById('statusTxt').textContent = '귤을 굴리는 중… 🍊';
+  stopTicker();
+
+  try {
+    const url =
+      `http://swopenAPI.seoul.go.kr/api/subway/` +
+      `${encodeURIComponent(apiKey)}/json/realtimePosition/0/200/` +
+      `${encodeURIComponent(curLine.name)}`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+
+    /* API error code */
+    const code = json?.RESULT?.CODE ?? json?.realtimePosition?.RESULT?.CODE;
+    const msg  = json?.RESULT?.MESSAGE ?? json?.realtimePosition?.RESULT?.MESSAGE ?? '';
+    if (code && code !== 'INFO-000') throw new Error(`[${code}] ${msg}`);
+
+    const rows = json?.realtimePosition?.row ?? [];
+    render(rows);
+
+    const now = new Date().toLocaleTimeString('ko-KR');
+    document.getElementById('statusTxt').innerHTML =
+      `마지막 갱신: <strong>${now}</strong>`;
+    document.getElementById('cntBadge').textContent = rows.length;
+    startTicker();
+
+  } catch (err) {
+    console.error(err);
+    document.getElementById('grid').innerHTML = `
+      <div class="error-box">
+        <div class="icon">🍊💦</div>
+        <strong>데이터를 가져오지 못했어요</strong>
+        <code>${err.message}</code>
+        <p class="tip">
+          ⚠️ CORS 오류 발생 시:<br>
+          • 파일을 직접 브라우저에 드래그앤드롭하여 <code>file://</code>로 열거나<br>
+          • <code>npx serve .</code> 등 로컬 HTTP 서버로 실행해 주세요.<br>
+          • 또는 Chrome에 <em>Allow CORS</em> 확장 프로그램을 설치하세요.
+        </p>
+      </div>`;
+    document.getElementById('statusTxt').textContent = '오류: ' + err.message;
+  } finally {
+    btn.classList.remove('loading');
+    btn.querySelector('.ricon').textContent = '🍊';
+  }
+}
+
+/* ── Render trains ───────────────────────────────── */
+function render(rows) {
+  const grid = document.getElementById('grid');
+  if (!rows.length) {
+    grid.innerHTML = `<div class="state-box"><div class="icon">🍊</div><p>현재 운행 중인 열차 정보가 없습니다</p></div>`;
+    return;
+  }
+
+  /* Sort by status then station name */
+  const sorted = [...rows].sort((a,b) =>
+    Number(a.trainSttus) - Number(b.trainSttus) || a.statnNm.localeCompare(b.statnNm)
+  );
+
+  grid.innerHTML = sorted.map(t => {
+    const st  = Number(t.trainSttus) || 0;
+    const isUp = t.updnLine === '0';
+    const isExpress = t.directAt === '1';
+    const isSpecial = t.directAt === '7';
+    const isLast    = t.lstcarAt === '1';
+    const time = (t.recptnDt || '').split(' ')[1] || '';
+
+    return `
+<div class="train-card lc-${curLine.id}">
+  <div class="band"></div>
+  <div class="card-body">
+    <div class="card-hdr">
+      <span class="train-no">No.${t.trainNo}</span>
+      <div class="badges">
+        ${isExpress ? '<span class="badge b-express">⚡ 급행</span>' : ''}
+        ${isSpecial  ? '<span class="badge b-special">🚀 특급</span>' : ''}
+        ${isLast    ? '<span class="badge b-last">🌙 막차</span>' : ''}
+      </div>
+    </div>
+    <div class="tgr-wrap">
+      <span class="tgr ${TGR_CLS[st] || ''}">🍊</span>
+    </div>
+    <span class="status-pill ${STATUS_CLS[st] || 'sp-2'}">${STATUS_TXT[st] || st}</span>
+    <div class="stn-block">
+      <div class="stn-name">${t.statnNm}</div>
+      <div class="dir-row">
+        <span class="dir-pill ${isUp ? 'dir-up':'dir-down'}">
+          ${isUp ? '⬆️ 상행' : '⬇️ 하행'}
+        </span>
+      </div>
+      <div class="dest">→ <strong>${t.statnTnm}</strong> 방면</div>
+    </div>
+    <div class="recv-time">📡 ${time}</div>
+  </div>
+</div>`;
+  }).join('');
+}
+
+/* ── Countdown ticker ────────────────────────────── */
+function startTicker() {
+  countdown = INTERVAL;
+  updateJuice();
+  ticker = setInterval(() => {
+    countdown--;
+    updateJuice();
+    if (countdown <= 0) { stopTicker(); load(); }
+  }, 1000);
+}
+function stopTicker() {
+  if (ticker) { clearInterval(ticker); ticker = null; }
+  document.getElementById('juiceBar').style.width = '100%';
+  document.getElementById('juiceLabel').textContent = '자동 갱신 대기';
+}
+function updateJuice() {
+  const pct = (countdown / INTERVAL) * 100;
+  document.getElementById('juiceBar').style.width = pct + '%';
+  document.getElementById('juiceLabel').textContent = `${countdown}초 후 자동 갱신`;
+}
+
+/* ── Restore saved key ───────────────────────────── */
+window.addEventListener('load', () => {
+  const saved = localStorage.getItem('gjKey');
+  if (saved) {
+    apiKey = saved;
+    document.getElementById('apiKey').value = saved;
+    load();
+  }
+});
+</script>
+</body>
+</html>

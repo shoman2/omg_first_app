@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>🍊 감귤 지하철 맵</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#111;font-family:'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif;user-select:none}
+
+#viewport{position:fixed;inset:0;overflow:hidden;cursor:grab}
+#viewport.grabbing{cursor:grabbing}
+#world{position:absolute;top:0;left:0;width:3240px;height:2626px;transform-origin:0 0}
+#world img{display:block;width:3240px;height:2626px;pointer-events:none;-webkit-user-drag:none}
+#overlay{position:absolute;top:0;left:0;width:3240px;height:2626px;pointer-events:none;overflow:visible}
+
+/* Panel */
+#panel{
+  position:fixed;top:14px;left:14px;width:300px;
+  background:rgba(255,250,242,.94);backdrop-filter:blur(14px);
+  border:2px solid rgba(255,140,66,.45);border-radius:18px;
+  box-shadow:0 8px 32px rgba(0,0,0,.4);z-index:100;overflow:hidden;
+}
+.ph{
+  background:linear-gradient(135deg,#FF8C42,#E05A00);
+  padding:13px 16px;display:flex;align-items:center;justify-content:space-between;
+}
+.ph-title{color:#fff;font-size:1rem;font-weight:900}
+.ph-sub{color:rgba(255,255,255,.75);font-size:.7rem;margin-top:1px}
+.ph-toggle{
+  background:rgba(255,255,255,.2);border:none;border-radius:8px;
+  color:#fff;font-size:.8rem;padding:4px 9px;cursor:pointer;
+}
+.pb{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.pb.collapsed{display:none}
+
+.api-row{display:flex;gap:6px}
+.api-inp{
+  flex:1;padding:7px 11px;border:2px solid #FFD166;border-radius:9px;
+  font-size:.8rem;background:#FFFBF0;outline:none;
+}
+.api-inp:focus{border-color:#FF8C42}
+.btn-apply{
+  padding:7px 13px;background:linear-gradient(135deg,#FF8C42,#E05A00);
+  color:#fff;border:none;border-radius:9px;font-size:.8rem;font-weight:700;
+  cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px rgba(224,90,0,.4);
+}
+.btn-apply:hover{filter:brightness(1.05)}
+
+.st-row{display:flex;align-items:center;gap:7px}
+.sdot{width:8px;height:8px;border-radius:50%;background:#ccc;flex-shrink:0;transition:background .3s}
+.sdot.live{background:#4CAF50;animation:blink 2s infinite}
+.sdot.err{background:#F44336}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+.stxt{font-size:.74rem;color:#888;flex:1;word-break:break-all}
+.btn-rf{
+  display:flex;align-items:center;gap:4px;padding:6px 10px;
+  background:#FFF3E0;border:2px solid #FFD166;border-radius:8px;
+  font-size:.74rem;font-weight:700;color:#E05A00;cursor:pointer;white-space:nowrap;
+}
+.btn-rf:hover{background:#FFD166}
+.btn-rf.loading .ri{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ri{display:inline-block}
+
+.juice-bg{height:4px;border-radius:2px;background:#F0E0C8;overflow:hidden}
+.juice-bar{height:100%;background:linear-gradient(90deg,#FF8C42,#FFD166);transition:width 1s linear}
+
+.lbl{font-size:.7rem;font-weight:700;color:#E05A00}
+.lg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.lt{
+  padding:5px 0;border:2px solid #ddd;border-radius:7px;background:#F5F5F5;
+  font-size:.7rem;font-weight:700;text-align:center;cursor:pointer;color:#777;transition:all .15s;
+}
+.lt.on{color:#fff;border-color:transparent}
+.lt[data-id="1001"].on{background:#0052A4}.lt[data-id="1002"].on{background:#00A84D}
+.lt[data-id="1003"].on{background:#EF7C1C}.lt[data-id="1004"].on{background:#00A5DE}
+.lt[data-id="1005"].on{background:#996CAC}.lt[data-id="1006"].on{background:#CD7C2F}
+.lt[data-id="1007"].on{background:#747F00}.lt[data-id="1008"].on{background:#E6186C}
+.lt[data-id="1009"].on{background:#BB8336}.lt[data-id="1063"].on{background:#77C4A3}
+.lt[data-id="1065"].on{background:#0090D2}.lt[data-id="1067"].on{background:#0C8E72}
+.lt[data-id="1075"].on{background:#FABE00;color:#333}.lt[data-id="1077"].on{background:#D31145}
+.lt[data-id="1092"].on{background:#EF4123}.lt[data-id="1032"].on{background:#9C6B26}
+
+.cr{display:flex;flex-wrap:wrap;gap:4px}
+.cc{padding:2px 8px;border-radius:8px;font-size:.67rem;font-weight:700}
+
+/* Zoom */
+#zc{position:fixed;bottom:20px;right:16px;display:flex;flex-direction:column;gap:5px;z-index:100}
+.zb{
+  width:38px;height:38px;background:rgba(255,250,242,.92);border:2px solid rgba(255,140,66,.45);
+  border-radius:11px;font-size:1rem;font-weight:700;cursor:pointer;color:#E05A00;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);
+}
+.zb:hover{background:#FFD166}
+.zs{
+  background:rgba(255,250,242,.85);border:2px solid rgba(255,140,66,.3);border-radius:9px;
+  font-size:.7rem;font-weight:700;color:#E05A00;text-align:center;padding:3px 0;pointer-events:none;
+}
+
+/* Tooltip */
+#tip{
+  position:fixed;pointer-events:none;z-index:200;
+  background:rgba(15,15,15,.92);color:#fff;border-radius:13px;
+  padding:9px 13px;font-size:.76rem;line-height:1.65;min-width:155px;
+  box-shadow:0 6px 24px rgba(0,0,0,.55);border:1px solid rgba(255,140,66,.35);
+  display:none;white-space:nowrap;
+}
+#tip .tl{font-size:.68rem;opacity:.65;margin-bottom:1px}
+#tip .tn{font-size:.98rem;font-weight:900;margin-bottom:3px}
+#tip .tb{display:flex;gap:3px;flex-wrap:wrap;margin-top:3px}
+.tbg{padding:1px 6px;border-radius:5px;font-size:.63rem;font-weight:700}
+.ts0{background:#E8F5E9;color:#2E7D32}.ts1{background:#FFF3E0;color:#E65100}
+.ts2{background:#E3F2FD;color:#1565C0}.ts3{background:#F3E5F5;color:#6A1B9A}
+.tex{background:#FFF3CD;color:#856404}.tla{background:#FFDDDD;color:#D32F2F}
+
+/* Loader */
+#loader{
+  position:fixed;inset:0;background:#111;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  z-index:999;color:#fff;gap:12px;transition:opacity .5s;
+}
+#loader .lic{font-size:3.5rem;animation:spin 2s linear infinite}
+#loader .lit{font-size:1rem;font-weight:700}
+#loader .lis{font-size:.78rem;color:#888}
+
+.err-bar{
+  position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  background:rgba(30,10,0,.92);border:1px solid rgba(255,140,66,.4);
+  border-radius:12px;padding:10px 18px;color:#FFA07A;font-size:.78rem;
+  z-index:300;max-width:500px;text-align:center;line-height:1.5;
+  box-shadow:0 4px 16px rgba(0,0,0,.5);display:none;
+}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="lic">🍊</div>
+  <div class="lit">감귤 지하철 맵 로딩 중…</div>
+  <div class="lis" id="loadMsg">서울 지하철 노선도를 불러오는 중입니다</div>
+</div>
+
+<div id="viewport">
+  <div id="world">
+    <img src="seoul-metro-schematic.svg" id="mapImg" draggable="false" alt="서울 지하철 노선도"/>
+    <svg id="overlay" viewBox="0 0 3240 2626" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="ph">
+    <div><div class="ph-title">🍊 감귤 지하철 맵</div><div class="ph-sub">서울 실시간 열차위치</div></div>
+    <button class="ph-toggle" onclick="togglePanel()">접기</button>
+  </div>
+  <div class="pb" id="pb">
+    <div class="api-row">
+      <input id="apiKey" type="password" class="api-inp" placeholder="열린데이터광장 API 키"/>
+      <button class="btn-apply" onclick="applyKey()">적용</button>
+    </div>
+    <div class="st-row">
+      <div class="sdot" id="sdot"></div>
+      <div class="stxt" id="stxt">API 키를 입력해주세요</div>
+      <button class="btn-rf" id="rfBtn" onclick="fetchAll()"><span class="ri">🍊</span>&nbsp;갱신</button>
+    </div>
+    <div class="juice-bg"><div class="juice-bar" id="jbar" style="width:100%"></div></div>
+    <div class="lbl">호선 선택</div>
+    <div class="lg" id="linesGrid"></div>
+    <div class="cr" id="countsRow"></div>
+  </div>
+</div>
+
+<div id="zc">
+  <button class="zb" onclick="zoom(1.3)" title="확대">+</button>
+  <div class="zs" id="zs">—</div>
+  <button class="zb" onclick="zoom(1/1.3)" title="축소">−</button>
+  <button class="zb" onclick="fitMap()" style="font-size:.62rem" title="전체">맞춤</button>
+</div>
+
+<div id="tip"></div>
+<div class="err-bar" id="errBar"></div>
+
+<script>
+/* ═══════════════════ 역 좌표 데이터 (SVG에서 추출) ═══════════════════ */
+const STATION_MAP = {"녹천":[{"sv":"1","cx":2269.51,"cy":608.26}],"고속터미널":[{"sv":"3","cx":1829.22,"cy":1584.83},{"sv":"7","cx":1829.22,"cy":1586.51}],"양재":[{"sv":"3","cx":1943.5,"cy":1761.01}],"공릉":[{"sv":"7","cx":2439.24,"cy":685.44}],"한대앞":[{"sv":"4","cx":814.2,"cy":2178.82}],"청산":[{"sv":"1","cx":1309.95,"cy":371.67}],"독립문":[{"sv":"3","cx":1373.81,"cy":651.89}],"선릉":[{"sv":"2","cx":2158.6,"cy":1675.44}],"역곡":[{"sv":"1","cx":678.08,"cy":1542.88}],"월곡":[{"sv":"6","cx":2061.13,"cy":720.68}],"잠원":[{"sv":"3","cx":1829.22,"cy":1536.17}],"굴포천":[{"sv":"7","cx":426.01,"cy":1408.64}],"충무로":[{"sv":"3","cx":1632.6,"cy":1086.48},{"sv":"4","cx":1632.6,"cy":1086.48}],"석수":[{"sv":"1","cx":1020.9,"cy":1742.56}],"길동":[{"sv":"5","cx":2923.23,"cy":1331.46}],"지축":[{"sv":"3","cx":841.09,"cy":611.61}],"가산디지털단지":[{"sv":"1","cx":913.35,"cy":1586.51},{"sv":"7","cx":913.35,"cy":1586.51}],"간석":[{"sv":"1","cx":217.62,"cy":1750.95}],"약수":[{"sv":"3","cx":1798.97,"cy":1240.85},{"sv":"6","cx":1798.97,"cy":1240.85}],"외대앞":[{"sv":"1","cx":2198.93,"cy":801.22}],"정발산":[{"sv":"3","cx":352.06,"cy":611.61}],"개롱":[{"sv":"5","cx":3012.29,"cy":1682.15}],"서울역":[{"sv":"1","cx":1399.01,"cy":1078.09},{"sv":"4","cx":1399.01,"cy":1078.09}],"대곡":[{"sv":"3","cx":572.21,"cy":611.61}],"방이":[{"sv":"5","cx":2965.24,"cy":1591.54}],"노량진":[{"sv":"1","cx":1244.41,"cy":1440.52}],"보산":[{"sv":"1","cx":1511.61,"cy":371.67}],"천왕":[{"sv":"7","cx":738.58,"cy":1546.24}],"삼성":[{"sv":"2","cx":2298.08,"cy":1675.44}],"망월사":[{"sv":"1","cx":2178.77,"cy":371.67}],"방화":[{"sv":"5","cx":572.21,"cy":908.61}],"미아":[{"sv":"4","cx":2024.16,"cy":571.34}],"연신내":[{"sv":"3","cx":945.28,"cy":611.61},{"sv":"6","cx":945.28,"cy":611.61}],"하계":[{"sv":"7","cx":2422.44,"cy":653.56}],"을지로입구":[{"sv":"2","cx":1467.91,"cy":972.38}],"구의":[{"sv":"2","cx":2540.07,"cy":1294.54}],"한성대입구":[{"sv":"4","cx":1839.3,"cy":666.99}],"동암":[{"sv":"1","cx":217.62,"cy":1707.32}],"인천":[{"sv":"1","cx":547,"cy":1922.1}],"신촌":[{"sv":"2","cx":1180.55,"cy":1051.24}],"산곡":[{"sv":"7","cx":264.68,"cy":1489.19}],"왕십리":[{"sv":"2","cx":2088.02,"cy":1078.09},{"sv":"5","cx":2089.7,"cy":1078.09}],"가능":[{"sv":"1","cx":1980.47,"cy":371.67}],"신사":[{"sv":"3","cx":1829.22,"cy":1492.54}],"수원":[{"sv":"1","cx":1430.94,"cy":2222.45}],"백석":[{"sv":"3","cx":504.99,"cy":611.61}],"숙대입구":[{"sv":"4","cx":1466.23,"cy":1151.92}],"오금":[{"sv":"3","cx":2975.32,"cy":1628.46},{"sv":"5","cx":2975.32,"cy":1628.46}],"월계":[{"sv":"1","cx":2269.51,"cy":645.17}],"한양대":[{"sv":"2","cx":2145.16,"cy":1140.17}],"애오개":[{"sv":"5","cx":1272.98,"cy":1009.29}],"상계":[{"sv":"4","cx":2489.66,"cy":574.7}],"홍제":[{"sv":"3","cx":1225.92,"cy":611.61}],"의정부":[{"sv":"1","cx":2047.69,"cy":371.67}],"몽촌토성":[{"sv":"8","cx":2733.33,"cy":1490.86}],"군자":[{"sv":"5","cx":2461.09,"cy":1078.09},{"sv":"7","cx":2459.41,"cy":1078.09}],"주안":[{"sv":"1","cx":217.62,"cy":1792.9}],"대치":[{"sv":"3","cx":2251.03,"cy":1761.01}],"상왕십리":[{"sv":"2","cx":2014.08,"cy":1002.58}],"광흥창":[{"sv":"6","cx":1180.55,"cy":1247.56}],"지제":[{"sv":"1","cx":2029.2,"cy":2222.45}],"삼송":[{"sv":"3","cx":788.99,"cy":611.61}],"도원":[{"sv":"1","cx":368.87,"cy":1922.1}],"사당":[{"sv":"2","cx":1504.89,"cy":1675.44},{"sv":"4","cx":1504.89,"cy":1677.12}],"잠실새내":[{"sv":"2","cx":2563.6,"cy":1675.44}],"마천":[{"sv":"5","cx":3113.12,"cy":1682.15}],"오산":[{"sv":"1","cx":1770.4,"cy":2222.45}],"종로5가":[{"sv":"1","cx":1686.38,"cy":831.43}],"문래":[{"sv":"2","cx":889.82,"cy":1299.58}],"부천시청":[{"sv":"7","cx":528.52,"cy":1286.15}],"청구":[{"sv":"5","cx":1814.1,"cy":1078.09},{"sv":"6","cx":1814.1,"cy":1078.09}],"산본":[{"sv":"4","cx":1078.04,"cy":2131.84}],"신대방삼거리":[{"sv":"7","cx":1182.23,"cy":1586.51}],"신정네거리":[{"sv":"2","cx":706.65,"cy":1286.15}],"교대":[{"sv":"2","cx":1829.22,"cy":1675.44},{"sv":"3","cx":1829.22,"cy":1675.44}],"진접":[{"sv":"4","cx":2650.99,"cy":364.96}],"이촌":[{"sv":"4","cx":1504.89,"cy":1388.51}],"당정":[{"sv":"1","cx":1178.87,"cy":2180.5}],"상동":[{"sv":"7","cx":466.34,"cy":1328.1}],"방학":[{"sv":"1","cx":2269.51,"cy":500.87}],"돌곶이":[{"sv":"6","cx":2214.06,"cy":720.68}],"덕정":[{"sv":"1","cx":1711.59,"cy":371.67}],"서대문":[{"sv":"5","cx":1272.98,"cy":883.44}],"석계":[{"sv":"1","cx":2256.07,"cy":720.68},{"sv":"6","cx":2256.07,"cy":720.68}],"서정리":[{"sv":"1","cx":1963.66,"cy":2222.45}],"안산":[{"sv":"4","cx":518.43,"cy":2178.82}],"동묘앞":[{"sv":"1","cx":1911.57,"cy":831.43},{"sv":"6","cx":1911.57,"cy":831.43}],"탕정":[{"sv":"1","cx":2614.01,"cy":2222.45}],"동대문역사문화공원":[{"sv":"2","cx":1788.89,"cy":972.38},{"sv":"4","cx":1788.89,"cy":972.38},{"sv":"5","cx":1788.89,"cy":972.38}],"중동":[{"sv":"1","cx":486.5,"cy":1650.27}],"신당":[{"sv":"2","cx":1911.57,"cy":972.38},{"sv":"6","cx":1911.57,"cy":972.38}],"송내":[{"sv":"1","cx":427.69,"cy":1650.27}],"숭실대입구":[{"sv":"7","cx":1385.57,"cy":1586.51}],"동작":[{"sv":"4","cx":1504.89,"cy":1504.29}],"먹골":[{"sv":"7","cx":2459.41,"cy":776.05}],"명일":[{"sv":"5","cx":2956.84,"cy":1232.46}],"용두":[{"sv":"2","cx":2034.24,"cy":888.48}],"녹사평":[{"sv":"6","cx":1551.94,"cy":1247.56}],"충정로":[{"sv":"2","cx":1276.34,"cy":972.38},{"sv":"5","cx":1272.98,"cy":972.38}],"수유":[{"sv":"4","cx":2118.27,"cy":571.34}],"세마":[{"sv":"1","cx":1635.96,"cy":2222.45}],"중앙":[{"sv":"4","cx":696.57,"cy":2178.82}],"김포공항":[{"sv":"5","cx":420.96,"cy":1019.36}],"제물포":[{"sv":"1","cx":289.89,"cy":1922.1}],"노원":[{"sv":"4","cx":2366.98,"cy":574.7},{"sv":"7","cx":2366.98,"cy":574.7}],"명학":[{"sv":"1","cx":1121.73,"cy":1945.59}],"용마산":[{"sv":"7","cx":2459.41,"cy":982.44}],"신도림":[{"sv":"1","cx":935.2,"cy":1406.97},{"sv":"2","cx":935.2,"cy":1406.97}],"광운대":[{"sv":"1","cx":2269.51,"cy":682.09}],"방배":[{"sv":"2","cx":1615.8,"cy":1675.44}],"창동":[{"sv":"1","cx":2269.51,"cy":571.34},{"sv":"4","cx":2269.51,"cy":571.34}],"역삼":[{"sv":"2","cx":2052.73,"cy":1675.44}],"하남검단산":[{"sv":"5","cx":3158.5,"cy":923.71}],"마장":[{"sv":"5","cx":2172.04,"cy":1078.09}],"세류":[{"sv":"1","cx":1503.21,"cy":2222.45}],"아현":[{"sv":"2","cx":1180.55,"cy":989.15}],"춘의":[{"sv":"7","cx":629.35,"cy":1328.1}],"전곡":[{"sv":"1","cx":1242.73,"cy":371.67}],"대화":[{"sv":"3","cx":200.82,"cy":611.61}],"송탄":[{"sv":"1","cx":1896.44,"cy":2222.45}],"진위":[{"sv":"1","cx":1834.26,"cy":2222.45}],"신중동":[{"sv":"7","cx":590.7,"cy":1291.19}],"도곡":[{"sv":"3","cx":2155.24,"cy":1761.01}],"발산":[{"sv":"5","cx":420.96,"cy":1148.56}],"두정":[{"sv":"1","cx":2281.28,"cy":2222.45}],"남태령":[{"sv":"4","cx":1504.89,"cy":1729.13}],"봉천":[{"sv":"2","cx":1254.49,"cy":1675.44}],"동대입구":[{"sv":"3","cx":1719.99,"cy":1172.05}],"구로":[{"sv":"1","cx":913.35,"cy":1433.81}],"평촌":[{"sv":"4","cx":1272.98,"cy":2037.88}],"구파발":[{"sv":"3","cx":898.23,"cy":611.61}],"영등포구청":[{"sv":"2","cx":889.82,"cy":1212.32},{"sv":"5","cx":888.14,"cy":1212.32}],"마곡":[{"sv":"5","cx":420.96,"cy":1104.93}],"마포구청":[{"sv":"6","cx":1010.82,"cy":1014.32}],"의왕":[{"sv":"1","cx":1244.41,"cy":2222.45}],"원흥":[{"sv":"3","cx":733.54,"cy":611.61}],"회기":[{"sv":"1","cx":2170.36,"cy":831.43}],"별내별가람":[{"sv":"4","cx":2585.45,"cy":448.85}],"종로3가":[{"sv":"1","cx":1531.77,"cy":831.43},{"sv":"3","cx":1531.77,"cy":831.43},{"sv":"5","cx":1531.77,"cy":833.1}],"남한산성입구":[{"sv":"8","cx":3002.21,"cy":1935.52}],"삼각지":[{"sv":"4","cx":1504.89,"cy":1245.88},{"sv":"6","cx":1504.89,"cy":1247.56}],"송정":[{"sv":"5","cx":420.96,"cy":1066.34}],"보문":[{"sv":"6","cx":1911.57,"cy":754.24}],"논현":[{"sv":"7","cx":2086.34,"cy":1504.29}],"반월":[{"sv":"4","cx":941.92,"cy":2178.82}],"경마공원":[{"sv":"4","cx":1483.04,"cy":1818.06}],"선바위":[{"sv":"4","cx":1504.89,"cy":1781.15}],"한강진":[{"sv":"6","cx":1689.74,"cy":1247.56}],"망원":[{"sv":"6","cx":1042.75,"cy":1109.97}],"둔촌동":[{"sv":"5","cx":2919.87,"cy":1432.13}],"답십리":[{"sv":"5","cx":2299.76,"cy":1078.09}],"장한평":[{"sv":"5","cx":2390.51,"cy":1078.09}],"도화":[{"sv":"1","cx":217.62,"cy":1841.56}],"온양온천":[{"sv":"1","cx":2778.7,"cy":2222.45}],"을지로4가":[{"sv":"2","cx":1694.78,"cy":972.38},{"sv":"5","cx":1694.78,"cy":972.38}],"오이도":[{"sv":"4","cx":266.36,"cy":2178.82}],"태릉입구":[{"sv":"6","cx":2459.41,"cy":720.68},{"sv":"7","cx":2459.41,"cy":720.68}],"군포":[{"sv":"1","cx":1140.22,"cy":2138.55}],"건대입구":[{"sv":"2","cx":2461.09,"cy":1266.02},{"sv":"7","cx":2459.41,"cy":1266.02}],"불광":[{"sv":"3","cx":1079.72,"cy":611.61},{"sv":"6","cx":1079.72,"cy":611.61}],"신풍":[{"sv":"7","cx":1046.11,"cy":1586.51}],"화서":[{"sv":"1","cx":1377.17,"cy":2222.45}],"여의도":[{"sv":"5","cx":1136.86,"cy":1328.1}],"반포":[{"sv":"7","cx":1992.23,"cy":1504.29}],"버티고개":[{"sv":"6","cx":1758.64,"cy":1247.56}],"도림천":[{"sv":"2","cx":788.99,"cy":1368.37}],"강변":[{"sv":"2","cx":2602.25,"cy":1359.98}],"부천":[{"sv":"1","cx":553.72,"cy":1650.27}],"신창":[{"sv":"1","cx":2866.09,"cy":2222.45}],"연천":[{"sv":"1","cx":1175.51,"cy":371.67}],"정왕":[{"sv":"4","cx":362.15,"cy":2178.82}],"양천구청":[{"sv":"2","cx":752.02,"cy":1331.46}],"신답":[{"sv":"2","cx":2084.66,"cy":935.46}],"석촌":[{"sv":"8","cx":2709.8,"cy":1626.78}],"성수":[{"sv":"2","cx":2229.18,"cy":1215.68}],"개화산":[{"sv":"5","cx":493.23,"cy":908.61}],"녹양":[{"sv":"1","cx":1913.25,"cy":371.67}],"지행":[{"sv":"1","cx":1646.05,"cy":371.67}],"온수":[{"sv":"1","cx":708.33,"cy":1511},{"sv":"7","cx":708.33,"cy":1511}],"영등포":[{"sv":"1","cx":982.25,"cy":1365.02}],"마들":[{"sv":"7","cx":2338.41,"cy":521.01}],"강동구청":[{"sv":"8","cx":2793.83,"cy":1427.1}],"광명":[{"sv":"1","cx":854.53,"cy":1700.61}],"이대":[{"sv":"2","cx":1180.55,"cy":1021.04}],"을지로3가":[{"sv":"2","cx":1531.77,"cy":972.38},{"sv":"3","cx":1531.77,"cy":972.38}],"부천종합운동장":[{"sv":"7","cx":632.71,"cy":1376.76}],"청량리":[{"sv":"1","cx":2128.35,"cy":831.43}],"수락산":[{"sv":"7","cx":2314.89,"cy":480.73}],"상봉":[{"sv":"7","cx":2459.41,"cy":834.78}],"종합운동장":[{"sv":"2","cx":2417.4,"cy":1675.44}],"새절":[{"sv":"6","cx":1010.82,"cy":767.66}],"하남풍산":[{"sv":"5","cx":3158.5,"cy":1031.1}],"하남시청":[{"sv":"5","cx":3158.5,"cy":970.7}],"내방":[{"sv":"7","cx":1686.38,"cy":1586.51}],"오목교":[{"sv":"5","cx":795.72,"cy":1212.32}],"행당":[{"sv":"5","cx":2002.31,"cy":1078.09}],"상도":[{"sv":"7","cx":1318.35,"cy":1586.51}],"무악재":[{"sv":"3","cx":1294.82,"cy":611.61}],"초지":[{"sv":"4","cx":578.93,"cy":2178.82}],"부평":[{"sv":"1","cx":328.54,"cy":1650.27}],"미사":[{"sv":"5","cx":3158.5,"cy":1079.76}],"강남":[{"sv":"2","cx":1945.18,"cy":1675.44}],"장암":[{"sv":"7","cx":2395.55,"cy":415.29}],"부개":[{"sv":"1","cx":370.55,"cy":1650.27}],"도봉":[{"sv":"1","cx":2269.51,"cy":460.6}],"남위례":[{"sv":"8","cx":2736.69,"cy":1923.78}],"거여":[{"sv":"5","cx":3062.71,"cy":1682.15}],"압구정":[{"sv":"3","cx":1829.22,"cy":1448.91}],"암사":[{"sv":"8","cx":2840.88,"cy":1262.66}],"동두천중앙":[{"sv":"1","cx":1578.83,"cy":371.67}],"잠실":[{"sv":"2","cx":2652.67,"cy":1571.41},{"sv":"8","cx":2652.67,"cy":1571.41}],"안양":[{"sv":"1","cx":1121.73,"cy":1885.18}],"신내":[{"sv":"6","cx":2718.21,"cy":722.36}],"신이문":[{"sv":"1","cx":2225.82,"cy":767.66}],"모란":[{"sv":"8","cx":2736.69,"cy":1923.78}],"강동":[{"sv":"5","cx":2904.74,"cy":1380.12}],"남구로":[{"sv":"7","cx":950.32,"cy":1586.51}],"성환":[{"sv":"1","cx":2155.24,"cy":2222.45}],"월드컵경기장":[{"sv":"6","cx":1010.82,"cy":955.6}],"대공원":[{"sv":"4","cx":1444.39,"cy":1860.01}],"오산대":[{"sv":"1","cx":1703.18,"cy":2222.45}],"신정":[{"sv":"5","cx":689.84,"cy":1212.32}],"단대오거리":[{"sv":"8","cx":3002.21,"cy":1997.61}],"부평구청":[{"sv":"7","cx":330.22,"cy":1489.19}],"역촌":[{"sv":"6","cx":1059.55,"cy":660.28}],"제기동":[{"sv":"1","cx":2034.24,"cy":831.43}],"안국":[{"sv":"3","cx":1467.91,"cy":757.6}],"병점":[{"sv":"1","cx":1573.79,"cy":2222.45}],"학여울":[{"sv":"3","cx":2340.09,"cy":1761.01}],"증산":[{"sv":"6","cx":1010.82,"cy":833.1}],"불암산":[{"sv":"4","cx":2561.92,"cy":507.58}],"대흥":[{"sv":"6","cx":1241.05,"cy":1247.56}],"면목":[{"sv":"7","cx":2459.41,"cy":878.41}],"배방":[{"sv":"1","cx":2696.36,"cy":2222.45}],"남영":[{"sv":"1","cx":1399.01,"cy":1170.37}],"우장산":[{"sv":"5","cx":493.23,"cy":1212.32}],"잠실나루":[{"sv":"2","cx":2652.67,"cy":1474.08}],"일원":[{"sv":"3","cx":2577.04,"cy":1761.01}],"신흥":[{"sv":"8","cx":2941.71,"cy":2004.32}],"디지털미디어시티":[{"sv":"6","cx":1010.82,"cy":910.29}],"독바위":[{"sv":"6","cx":1012.5,"cy":532.75}],"송파":[{"sv":"8","cx":2765.26,"cy":1678.79}],"당산":[{"sv":"2","cx":987.29,"cy":1180.44}],"회현":[{"sv":"4","cx":1484.72,"cy":1084.8}],"어린이대공원":[{"sv":"7","cx":2459.41,"cy":1158.63}],"덕계":[{"sv":"1","cx":1778.81,"cy":371.67}],"올림픽공원":[{"sv":"5","cx":2948.43,"cy":1193.87}],"오남":[{"sv":"4","cx":2603.93,"cy":393.48}],"강남구청":[{"sv":"7","cx":2313.21,"cy":1430.46}],"마두":[{"sv":"3","cx":429.37,"cy":611.61}],"대방":[{"sv":"1","cx":1094.84,"cy":1405.29}],"장지":[{"sv":"8","cx":2894.66,"cy":1808}],"강일":[{"sv":"5","cx":3089.6,"cy":1126.75}],"중화":[{"sv":"7","cx":2459.41,"cy":807.94}],"신림":[{"sv":"2","cx":1162.06,"cy":1675.44}],"성균관대":[{"sv":"1","cx":1313.31,"cy":2222.45}],"응암":[{"sv":"6","cx":1009.14,"cy":675.38}],"장승배기":[{"sv":"7","cx":1249.45,"cy":1586.51}],"신대방":[{"sv":"2","cx":1066.28,"cy":1675.44}],"원당":[{"sv":"3","cx":681.44,"cy":611.61}],"산성":[{"sv":"8","cx":2977,"cy":1890.22}],"금천구청":[{"sv":"1","cx":913.35,"cy":1730.81}],"석남":[{"sv":"7","cx":91.59,"cy":1489.19}],"오류동":[{"sv":"1","cx":763.79,"cy":1495.9}],"인덕원":[{"sv":"4","cx":1321.71,"cy":1992.57}],"학동":[{"sv":"7","cx":2180.45,"cy":1504.29}],"개봉":[{"sv":"1","cx":815.88,"cy":1495.9}],"동두천":[{"sv":"1","cx":1444.39,"cy":371.67}],"미아사거리":[{"sv":"4","cx":1936.77,"cy":571.34}],"영등포시장":[{"sv":"5","cx":943.6,"cy":1269.37}],"녹번":[{"sv":"3","cx":1157.02,"cy":611.61}],"총신대입구":[{"sv":"4","cx":1504.89,"cy":1584.83},{"sv":"7","cx":1504.89,"cy":1586.51}],"창신":[{"sv":"6","cx":1911.57,"cy":791.16}],"서동탄":[{"sv":"1","cx":1573.79,"cy":2160.37}],"상수":[{"sv":"6","cx":1140.22,"cy":1215.68}],"복정":[{"sv":"8","cx":2929.95,"cy":1841.56}],"정부과천청사":[{"sv":"4","cx":1367.09,"cy":1945.59}],"상록수":[{"sv":"4","cx":878.06,"cy":2178.82}],"뚝섬유원지":[{"sv":"7","cx":2449.33,"cy":1302.93}],"봉명":[{"sv":"1","cx":2414.04,"cy":2222.45}],"가락시장":[{"sv":"3","cx":2822.4,"cy":1739.2},{"sv":"8","cx":2822.4,"cy":1739.2}],"광명사거리":[{"sv":"7","cx":770.51,"cy":1579.79}],"과천":[{"sv":"4","cx":1407.42,"cy":1898.61}],"봉화산":[{"sv":"6","cx":2661.07,"cy":722.36}],"평택":[{"sv":"1","cx":2093.06,"cy":2222.45}],"사가정":[{"sv":"7","cx":2459.41,"cy":918.68}],"합정":[{"sv":"2","cx":1101.57,"cy":1175.41},{"sv":"6","cx":1101.57,"cy":1175.41}],"굽은다리":[{"sv":"5","cx":2938.35,"cy":1286.15}],"혜화":[{"sv":"4","cx":1839.3,"cy":729.07}],"금호":[{"sv":"3","cx":1829.22,"cy":1294.54}],"중계":[{"sv":"7","cx":2402.27,"cy":618.33}],"용답":[{"sv":"2","cx":2234.22,"cy":1125.07}],"동인천":[{"sv":"1","cx":442.81,"cy":1922.1}],"옥수":[{"sv":"3","cx":1829.22,"cy":1349.92}],"아산":[{"sv":"1","cx":2550.16,"cy":2222.45}],"양평":[{"sv":"5","cx":849.49,"cy":1212.32}],"천안":[{"sv":"1","cx":2345.13,"cy":2222.45}],"광나루":[{"sv":"5","cx":2672.83,"cy":1232.46}],"신용산":[{"sv":"4","cx":1504.89,"cy":1329.78}],"화곡":[{"sv":"5","cx":555.4,"cy":1212.32}],"여의나루":[{"sv":"5","cx":1210.8,"cy":1328.1}],"길음":[{"sv":"4","cx":1871.23,"cy":571.34}],"구일":[{"sv":"1","cx":856.21,"cy":1484.15}],"수리산":[{"sv":"4","cx":1062.91,"cy":2178.82}],"양주":[{"sv":"1","cx":1846.03,"cy":371.67}],"시청":[{"sv":"1","cx":1399.01,"cy":972.38},{"sv":"2","cx":1399.01,"cy":972.38}],"고잔":[{"sv":"4","cx":639.43,"cy":2178.82}],"주엽":[{"sv":"3","cx":274.76,"cy":611.61}],"도봉산":[{"sv":"1","cx":2269.51,"cy":415.29},{"sv":"7","cx":2269.51,"cy":415.29}],"수진":[{"sv":"8","cx":2862.73,"cy":2004.32}],"구산":[{"sv":"6","cx":967.13,"cy":660.28}],"까치산":[{"sv":"2","cx":624.3,"cy":1173.73},{"sv":"5","cx":632.71,"cy":1212.32}],"대야미":[{"sv":"4","cx":1002.42,"cy":2178.82}],"범계":[{"sv":"4","cx":1209.12,"cy":2061.37}],"독산":[{"sv":"1","cx":913.35,"cy":1675.44}],"금정":[{"sv":"1","cx":1121.73,"cy":2061.37},{"sv":"4","cx":1121.73,"cy":2061.37}],"홍대입구":[{"sv":"2","cx":1180.55,"cy":1098.22}],"쌍문":[{"sv":"4","cx":2182.13,"cy":571.34}],"안암":[{"sv":"6","cx":1928.37,"cy":720.68}],"효창공원앞":[{"sv":"6","cx":1351.96,"cy":1247.56}],"명동":[{"sv":"4","cx":1548.58,"cy":1084.8}],"경찰병원":[{"sv":"3","cx":2886.26,"cy":1690.54}],"서초":[{"sv":"2","cx":1714.95,"cy":1675.44}],"문정":[{"sv":"8","cx":2856.01,"cy":1769.4}],"아차산":[{"sv":"5","cx":2587.13,"cy":1146.88}],"쌍용":[{"sv":"1","cx":2477.89,"cy":2222.45}],"직산":[{"sv":"1","cx":2217.42,"cy":2222.45}],"상월곡":[{"sv":"6","cx":2146.84,"cy":720.68}],"천호":[{"sv":"5","cx":2837.52,"cy":1380.12},{"sv":"8","cx":2837.52,"cy":1380.12}],"공덕":[{"sv":"5","cx":1272.98,"cy":1245.88},{"sv":"6","cx":1279.7,"cy":1247.56}],"상일동":[{"sv":"5","cx":2983.72,"cy":1150.24}],"마포":[{"sv":"5","cx":1272.98,"cy":1304.61}],"뚝섬":[{"sv":"2","cx":2187.17,"cy":1182.12}],"철산":[{"sv":"7","cx":836.05,"cy":1586.51}],"까치울":[{"sv":"7","cx":639.43,"cy":1432.13}],"대청":[{"sv":"3","cx":2454.37,"cy":1761.01}],"소사":[{"sv":"1","cx":641.11,"cy":1581.47}],"중곡":[{"sv":"7","cx":2459.41,"cy":1019.36}],"남부터미널":[{"sv":"3","cx":1867.87,"cy":1720.74}],"낙성대":[{"sv":"2","cx":1444.39,"cy":1675.44}],"고덕":[{"sv":"5","cx":2970.28,"cy":1188.83}],"신길온천":[{"sv":"4","cx":439.45,"cy":2178.82}],"성신여대입구":[{"sv":"4","cx":1839.3,"cy":594.84}],"회룡":[{"sv":"1","cx":2103.14,"cy":371.67}],"동대문":[{"sv":"1","cx":1839.3,"cy":831.43},{"sv":"4","cx":1839.3,"cy":831.43}],"화정":[{"sv":"3","cx":625.99,"cy":611.61}],"삼산체육관":[{"sv":"7","cx":466.34,"cy":1373.41}],"보라매":[{"sv":"7","cx":1113.33,"cy":1586.51}],"광화문":[{"sv":"5","cx":1370.45,"cy":834.78}],"고려대":[{"sv":"6","cx":1993.91,"cy":720.68}],"경복궁":[{"sv":"3","cx":1420.86,"cy":703.9}],"관악":[{"sv":"1","cx":1121.73,"cy":1801.28}],"매봉":[{"sv":"3","cx":2044.33,"cy":1761.01}],"청담":[{"sv":"7","cx":2377.06,"cy":1370.05}],"소요산":[{"sv":"1","cx":1377.17,"cy":371.67}],"신설동":[{"sv":"1","cx":1982.15,"cy":831.43},{"sv":"2","cx":1982.15,"cy":831.43}],"화랑대":[{"sv":"6","cx":2555.2,"cy":722.36}],"종각":[{"sv":"1","cx":1437.67,"cy":891.83}],"이태원":[{"sv":"6","cx":1620.84,"cy":1247.56}],"남성":[{"sv":"7","cx":1452.79,"cy":1586.51}],"용산":[{"sv":"1","cx":1399.01,"cy":1385.15}],"신금호":[{"sv":"5","cx":1918.29,"cy":1078.09}],"신길":[{"sv":"1","cx":1017.54,"cy":1328.1},{"sv":"5","cx":1017.54,"cy":1328.1}],"목동":[{"sv":"5","cx":740.26,"cy":1212.32}],"수서":[{"sv":"3","cx":2711.48,"cy":1843.23}],"구로디지털단지":[{"sv":"2","cx":983.93,"cy":1653.62}],"서울대입구":[{"sv":"2","cx":1353.64,"cy":1675.44}],"대림":[{"sv":"2","cx":983.93,"cy":1586.51},{"sv":"7","cx":982.25,"cy":1586.51}],"백운":[{"sv":"1","cx":264.68,"cy":1650.27}],"서울":[{"sv":"1","cx":1399.01,"cy":1078.09}]};
+
+/* ── API 이름 정규화: 괄호 제거, 역 추가/제거 등 ── */
+function normName(n) {
+  return n.replace(/\(.*?\)/g,'').replace(/역$/,'').trim();
+}
+// 정규화된 역명 인덱스 미리 구축
+const NORM_IDX = {};
+for (const [k,v] of Object.entries(STATION_MAP)) {
+  const nk = normName(k);
+  if (!NORM_IDX[nk]) NORM_IDX[nk] = [];
+  NORM_IDX[nk].push(...v.map(e => ({...e, origName:k})));
+}
+
+function getPos(statnNm, svLine) {
+  // 1. 정확히 일치
+  let entries = STATION_MAP[statnNm];
+  // 2. "역" 붙이기
+  if (!entries) entries = STATION_MAP[statnNm+'역'];
+  // 3. 정규화 비교
+  if (!entries) entries = NORM_IDX[normName(statnNm)];
+  if (!entries || !entries.length) return null;
+  return entries.find(e => e.sv === svLine) || entries[0];
+}
+
+/* ═══════════════════════════════════════════════════════
+   LINE 정보
+═══════════════════════════════════════════════════════ */
+const LINE_INFO = [
+  {id:'1001',name:'1호선',  sv:'1', color:'#0052A4',inMap:true},
+  {id:'1002',name:'2호선',  sv:'2', color:'#00A84D',inMap:true},
+  {id:'1003',name:'3호선',  sv:'3', color:'#EF7C1C',inMap:true},
+  {id:'1004',name:'4호선',  sv:'4', color:'#00A5DE',inMap:true},
+  {id:'1005',name:'5호선',  sv:'5', color:'#996CAC',inMap:true},
+  {id:'1006',name:'6호선',  sv:'6', color:'#CD7C2F',inMap:true},
+  {id:'1007',name:'7호선',  sv:'7', color:'#747F00',inMap:true},
+  {id:'1008',name:'8호선',  sv:'8', color:'#E6186C',inMap:true},
+  {id:'1009',name:'9호선',  sv:'9', color:'#BB8336',inMap:false},
+  {id:'1063',name:'경의중앙',sv:'경의',color:'#77C4A3',inMap:false},
+  {id:'1065',name:'공항철도',sv:'공항',color:'#0090D2',inMap:false},
+  {id:'1067',name:'경춘선', sv:'경춘',color:'#0C8E72',inMap:false},
+  {id:'1075',name:'수인분당',sv:'분당',color:'#FABE00',inMap:false},
+  {id:'1077',name:'신분당선',sv:'신분당',color:'#D31145',inMap:false},
+  {id:'1092',name:'우이신설',sv:'우이',color:'#EF4123',inMap:false},
+  {id:'1032',name:'GTX-A', sv:'GTX',color:'#9C6B26',inMap:false},
+];
+const LINE_BY_ID = Object.fromEntries(LINE_INFO.map(l=>[l.id,l]));
+
+const STATUS_TEXT = ['🟢 진입','🟠 도착','🔵 출발','🟣 전역출발'];
+const STATUS_CLS  = ['ts0','ts1','ts2','ts3'];
+
+/* ═══════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════ */
+let apiKey = '';
+let sel = new Set(['1001','1002','1003','1004','1005','1006','1007','1008']);
+let allTrains = {};
+let ticker = null, cd = 30;
+const INT = 30;
+let panelOpen = true;
+
+/* ═══════════════════════════════════════════════════════
+   LINE BUTTONS
+═══════════════════════════════════════════════════════ */
+const linesGrid = document.getElementById('linesGrid');
+LINE_INFO.forEach(l => {
+  const b = document.createElement('button');
+  b.className = 'lt' + (sel.has(l.id) ? ' on' : '');
+  b.dataset.id = l.id;
+  b.textContent = l.name;
+  b.style.opacity = l.inMap ? '1' : '0.55';
+  b.title = l.inMap ? l.name : l.name + ' (맵 미표시)';
+  b.onclick = () => {
+    sel.has(l.id) ? sel.delete(l.id) : sel.add(l.id);
+    b.classList.toggle('on');
+    if (apiKey) fetchAll();
+    else renderMarkers();
+  };
+  linesGrid.appendChild(b);
+});
+
+function togglePanel(){
+  panelOpen = !panelOpen;
+  document.getElementById('pb').classList.toggle('collapsed', !panelOpen);
+  document.querySelector('.ph-toggle').textContent = panelOpen ? '접기' : '펼치기';
+}
+
+/* ═══════════════════════════════════════════════════════
+   PAN / ZOOM
+═══════════════════════════════════════════════════════ */
+const vp  = document.getElementById('viewport');
+const wld = document.getElementById('world');
+let sc=0.3, tx=0, ty=0, dragging=false, lx=0, ly=0;
+
+function applyT(){
+  wld.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`;
+  document.getElementById('zs').textContent = Math.round(sc*100)+'%';
+}
+function fitMap(){
+  const vw=vp.clientWidth, vh=vp.clientHeight;
+  sc = Math.min(vw/3240, vh/2626)*0.97;
+  tx = (vw-3240*sc)/2; ty = (vh-2626*sc)/2;
+  applyT();
+}
+function zoom(f, cx, cy){
+  const vw=vp.clientWidth, vh=vp.clientHeight;
+  const px=cx??vw/2, py=cy??vh/2;
+  const ns = Math.min(Math.max(sc*f,0.08),5);
+  tx = px-(px-tx)*(ns/sc); ty = py-(py-ty)*(ns/sc); sc=ns;
+  applyT();
+}
+vp.addEventListener('wheel', e=>{e.preventDefault();zoom(e.deltaY<0?1.12:1/1.12,e.clientX,e.clientY)},{passive:false});
+vp.addEventListener('mousedown', e=>{if(e.button!==0)return;dragging=true;lx=e.clientX;ly=e.clientY;vp.classList.add('grabbing')});
+window.addEventListener('mousemove', e=>{if(!dragging)return;tx+=e.clientX-lx;ty+=e.clientY-ly;lx=e.clientX;ly=e.clientY;applyT()});
+window.addEventListener('mouseup', ()=>{dragging=false;vp.classList.remove('grabbing')});
+let touches=[];
+vp.addEventListener('touchstart',e=>{touches=[...e.touches]},{passive:true});
+vp.addEventListener('touchmove',e=>{
+  e.preventDefault();
+  if(e.touches.length===1&&touches.length===1){tx+=e.touches[0].clientX-touches[0].clientX;ty+=e.touches[0].clientY-touches[0].clientY;}
+  else if(e.touches.length===2&&touches.length===2){
+    const d0=Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
+    const d1=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    zoom(d1/d0,(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2);
+  }
+  touches=[...e.touches];applyT();
+},{passive:false});
+
+/* ═══════════════════════════════════════════════════════
+   API
+═══════════════════════════════════════════════════════ */
+function applyKey(){
+  const v=document.getElementById('apiKey').value.trim();
+  if(!v){alert('🍊 API 키를 입력해주세요!');return;}
+  apiKey=v;localStorage.setItem('gjMapKey',v);fetchAll();
+}
+
+async function fetchLine(li){
+  const url=`http://swopenAPI.seoul.go.kr/api/subway/${encodeURIComponent(apiKey)}/json/realtimePosition/0/200/${encodeURIComponent(li.name)}`;
+  const res=await fetch(url);
+  if(!res.ok) throw new Error(`HTTP ${res.status}`);
+  const json=await res.json();
+  const code=json?.RESULT?.CODE??json?.realtimePosition?.RESULT?.CODE;
+  const msg =json?.RESULT?.MESSAGE??json?.realtimePosition?.RESULT?.MESSAGE??'';
+  if(code&&code!=='INFO-000') throw new Error(`[${code}] ${msg}`);
+  return json?.realtimePosition?.row??[];
+}
+
+async function fetchAll(){
+  if(!apiKey) return;
+  const btn=document.getElementById('rfBtn');
+  btn.classList.add('loading');btn.querySelector('.ri').textContent='🔄';
+  stopTicker();
+  setDot('');document.getElementById('stxt').textContent='귤을 굴리는 중…';
+
+  const lines=LINE_INFO.filter(l=>sel.has(l.id));
+  const results=await Promise.allSettled(lines.map(l=>fetchLine(l)));
+
+  let total=0, errs=[];
+  results.forEach((r,i)=>{
+    const lid=lines[i].id;
+    if(r.status==='fulfilled'){allTrains[lid]=r.value;total+=r.value.length;}
+    else{allTrains[lid]=[];errs.push(lines[i].name+': '+r.reason?.message);}
+  });
+
+  renderMarkers();renderCounts();
+  const t=new Date().toLocaleTimeString('ko-KR');
+  document.getElementById('stxt').textContent=`${t} · ${total}개 열차`;
+  setDot('live');
+  btn.classList.remove('loading');btn.querySelector('.ri').textContent='🍊';
+  startTicker();
+
+  if(errs.length){
+    showErr('⚠️ 일부 호선 오류: '+errs.join(' / ')+(errs[0].includes('CORS')||errs[0].includes('Failed')?'\n💡 로컬 서버로 실행하세요 (npx serve .)':''));
+  } else hideErr();
+}
+
+function setDot(s){
+  const d=document.getElementById('sdot');
+  d.className='sdot'+(s?' '+s:'');
+}
+
+/* ═══════════════════════════════════════════════════════
+   RENDER
+═══════════════════════════════════════════════════════ */
+const SVG_NS='http://www.w3.org/2000/svg';
+function mkEl(tag,attrs={}){
+  const el=document.createElementNS(SVG_NS,tag);
+  for(const[k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+  return el;
+}
+
+function renderMarkers(){
+  const ov=document.getElementById('overlay');
+  ov.innerHTML='';
+
+  LINE_INFO.filter(l=>sel.has(l.id)&&l.inMap).forEach(li=>{
+    const trains=allTrains[li.id]||[];
+    trains.forEach(t=>{
+      const pos=getPos(t.statnNm,li.sv);
+      if(!pos) return;
+      const {cx,cy}=pos;
+      const st=Number(t.trainSttus)||0;
+
+      const g=mkEl('g',{class:'mgr',transform:`translate(${cx},${cy})`});
+
+      // 펄스 링
+      const ring=mkEl('circle',{r:'20','fill':li.color,'fill-opacity':'0.18','stroke':li.color,'stroke-width':'2','stroke-opacity':'0.5'});
+      if(st<=1){
+        const a1=mkEl('animate',{attributeName:'r',values:'14;26;14',dur:'1.5s',repeatCount:'indefinite'});
+        const a2=mkEl('animate',{attributeName:'fill-opacity',values:'0.25;0;0.25',dur:'1.5s',repeatCount:'indefinite'});
+        ring.appendChild(a1);ring.appendChild(a2);
+      }
+      g.appendChild(ring);
+
+      // 귤 이모지
+      const em=mkEl('text',{
+        'text-anchor':'middle','dominant-baseline':'middle',
+        'font-size': st<=1?'30':'22',
+        'fill-opacity': st>=2?'0.55':'1',
+        style:'pointer-events:all;cursor:pointer'
+      });
+      em.textContent='🍊';
+      if(st===0){
+        const ay=mkEl('animateTransform',{attributeName:'transform',type:'translate',values:'0,0;0,-7;0,0',dur:'0.9s',repeatCount:'indefinite'});
+        em.appendChild(ay);
+      }
+      g.appendChild(em);
+
+      // 호선 뱃지
+      const bd=mkEl('circle',{cx:'13',cy:'-13',r:'8',fill:li.color});
+      const bt=mkEl('text',{x:'13',y:'-13','text-anchor':'middle','dominant-baseline':'middle','font-size':'8','fill':'#fff','font-weight':'bold'});
+      bt.textContent=li.sv.replace('호선','').replace('선','');
+      g.appendChild(bd);g.appendChild(bt);
+
+      // 이벤트
+      const isUp=t.updnLine==='0', ex=t.directAt==='1'||t.directAt==='7', la=t.lstcarAt==='1';
+      const tm=(t.recptnDt||'').split(' ')[1]||'';
+      g.addEventListener('mouseenter',e=>{
+        document.getElementById('tip').innerHTML=`
+          <div class="tl">${li.name} · No.${t.trainNo}</div>
+          <div class="tn">🍊 ${t.statnNm}</div>
+          <div style="font-size:.7rem;color:#ccc">${isUp?'⬆️ 상행':'⬇️ 하행'} → <b style="color:#FF8C42">${t.statnTnm}</b> 방면</div>
+          <div class="tb">
+            <span class="tbg ${STATUS_CLS[st]}">${STATUS_TEXT[st]||st}</span>
+            ${ex?'<span class="tbg tex">⚡ 급행</span>':''}
+            ${la?'<span class="tbg tla">🌙 막차</span>':''}
+          </div>
+          <div style="font-size:.62rem;color:#555;margin-top:3px">📡 ${tm}</div>`;
+        document.getElementById('tip').style.display='block';
+        moveTip(e);
+      });
+      g.addEventListener('mousemove',moveTip);
+      g.addEventListener('mouseleave',()=>{document.getElementById('tip').style.display='none'});
+      ov.appendChild(g);
+    });
+  });
+}
+
+function moveTip(e){
+  const tip=document.getElementById('tip');
+  let x=e.clientX+14,y=e.clientY+14;
+  if(x+200>window.innerWidth) x=e.clientX-200;
+  if(y+160>window.innerHeight) y=e.clientY-150;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+}
+
+function renderCounts(){
+  const row=document.getElementById('countsRow');row.innerHTML='';
+  LINE_INFO.filter(l=>sel.has(l.id)).forEach(l=>{
+    const cnt=(allTrains[l.id]||[]).length;if(!cnt)return;
+    const c=document.createElement('span');
+    c.className='cc';c.style.background=l.color+'20';c.style.color=l.color;
+    c.style.border=`1px solid ${l.color}60`;
+    c.textContent=`${l.name} ${cnt}`;
+    row.appendChild(c);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   TICKER
+═══════════════════════════════════════════════════════ */
+function startTicker(){cd=INT;updateJ();ticker=setInterval(()=>{cd--;updateJ();if(cd<=0){stopTicker();fetchAll();}},1000);}
+function stopTicker(){if(ticker){clearInterval(ticker);ticker=null;}document.getElementById('jbar').style.width='100%';}
+function updateJ(){document.getElementById('jbar').style.width=(cd/INT*100)+'%';}
+
+/* ═══════════════════════════════════════════════════════
+   ERROR BAR
+═══════════════════════════════════════════════════════ */
+function showErr(msg){const b=document.getElementById('errBar');b.textContent=msg;b.style.display='block';}
+function hideErr(){document.getElementById('errBar').style.display='none';}
+
+/* ═══════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════ */
+function init(){
+  const img=document.getElementById('mapImg');
+  const loader=document.getElementById('loader');
+
+  function onLoaded(){
+    fitMap();applyT();
+    loader.style.opacity='0';
+    setTimeout(()=>loader.style.display='none',500);
+    const saved=localStorage.getItem('gjMapKey');
+    if(saved){apiKey=saved;document.getElementById('apiKey').value=saved;fetchAll();}
+  }
+
+  // 타임아웃 8초
+  const to=setTimeout(()=>{
+    document.getElementById('loadMsg').textContent='로드 지연 중 — SVG 파일이 크거나 경로가 잘못됐을 수 있어요';
+    // 이미지 없어도 계속 진행
+    setTimeout(onLoaded,2000);
+  },8000);
+
+  if(img.complete&&img.naturalWidth>0){clearTimeout(to);onLoaded();return;}
+  img.onload=()=>{clearTimeout(to);onLoaded();};
+  img.onerror=()=>{
+    clearTimeout(to);
+    document.getElementById('loadMsg').textContent='⚠️ SVG 맵 로드 실패 — 같은 폴더에 seoul-metro-schematic.svg가 있는지 확인하세요';
+    setTimeout(onLoaded,2000);
+  };
+}
+
+init();
+</script>
+</body>
+</html>
